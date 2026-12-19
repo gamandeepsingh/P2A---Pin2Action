@@ -159,13 +159,14 @@ tests/
 
 **Tests:** bbox inclusion/exclusion, rejected never shown, type/status/corporation filters, cursor paging without repeats, leaderboard aggregation, API validation (6 bad queries) and caching, public report endpoint, filter component (never zero statuses), leaderboard table, Playwright map load (pins, canvas, leaderboard, no console errors) and status filtering.
 
-## Phase 10: Hidden admin console
+## Phase 10: Hidden admin console ✅
 
-- [ ] Route at `/${ADMIN_ROUTE_SLUG}`: a server check runs in **every** page and API route (Clerk session + email in `ADMIN_ALLOWED_EMAILS`), and anything else gets `notFound()`; `noindex`; absent from nav, sitemap, and robots
-- [ ] Tabs: **Auto-rejected** (audit, override to re-queue), **Duplicate merges**, **Publish queue** (status, errors, retry, cancel, dry-run previews), **Authorities editor** (inline edit handles, tier, active, verified), **Settings** (daily cap, radii, windows, confidence threshold), **Report status** (mark resolved)
-- [ ] Cron: purge rejected Cloudinary media older than 7 days
+- [x] `proxy.ts` rewrites `/${ADMIN_ROUTE_SLUG}` to the internal `/x-admin` route (with `X-Robots-Tag: noindex`) and answers a hard 404 to anyone requesting `/x-admin` directly; unknown URLs stay real 404s. The page **and every server action** call `requireAdmin()`: Clerk user with a **verified** email in `ADMIN_ALLOWED_EMAILS`, otherwise `notFound()`. Not in nav, sitemap or robots
+- [x] Tabs: **Publish queue** (status, errors, run now, cancel, recent posts incl. dry-run text and escalation replies), **Auto-rejected** (code, confidence, text, media, override → routed and queued), **Duplicate merges**, **Reports** (resolve, take down — also cancels a pending post), **Authorities** (inline edit/add; unverified listed first and flagged), **Settings** (cap, confidence, quiet hours, jitter, escalation counts, fixed votes, per-category dedup radius/window), **Audit log**
+- [x] Every mutation is validated (zod) and written to `audit_log` (actor, action, target, changed fields)
+- [x] Each cron run purges Cloudinary media of rejected reports older than 7 days (batches of 20; a report is marked purged only when every asset is gone)
 
-**Tests:** anonymous, signed-in non-admin, and wrong slug each return **404** (pages and APIs); admin sees data; mutations are audited; the purge job deletes only rejected media older than 7 days.
+**Tests:** proxy routing table, verified/allowlisted email rules, server actions return 404 for non-admins and change nothing, requeue/retry/cancel/moderation, authority create/update diff and validation, settings round-trip and validation, purge (7-day boundary, accepted media untouched, Cloudinary failure retried), and Playwright: `/x-admin` and unknown paths are 404, the slug shows anonymous visitors "not found" with `noindex`, and the slug never appears in public pages. _Not covered automatically:_ the signed-in admin UI itself (needs a real Clerk admin session).
 
 ## Phase 11: Hardening and launch prep
 

@@ -6,21 +6,33 @@
 
 ---
 
+## Agreed decisions (19 Dec 2026)
+
+1. **Auth:** citizens can sign in with Clerk; signed-in reporters see **My Reports**. Admin needs Clerk plus `ADMIN_ALLOWED_EMAILS`, otherwise 404.
+2. **Ward data:** sourced by us (maarg.me approach studied, plus open data), stored in `bengaluru_wards`.
+3. **Maps:** Google Places autocomplete and Geocoding (server-side, key never sent to the browser) for search and address lookup; MapLibre with free OpenFreeMap tiles for display.
+4. **Queue:** MongoDB `jobs` collection plus Vercel Cron; hosting on Vercel.
+5. **Authority handles:** researched; doubtful ones seeded with `verified:false` for admin review.
+6. **Logo:** SVG.
+7. **Models:** `CLAUDE_MODEL` (Haiku, gatekeeper and dedup) plus `CLAUDE_WRITER_MODEL` (Sonnet, tweet writer).
+8. **Resolution:** admin **and** citizens can mark resolved ("It's fixed"), with fingerprint protection against repeat votes.
+9. **Git:** small commits, pushed to `origin/main` feature by feature.
+
 ## 0. Ground rules
 
-| Area | Decision |
-|---|---|
-| Framework | Next.js (latest stable, App Router, TypeScript strict), **pnpm** |
-| UI | Tailwind v4 + shadcn/ui, using the **Twitter theme** you supplied (light and dark), Open Sans |
-| DB | MongoDB Atlas via the official `mongodb` driver (no Mongoose: keeps the geo queries explicit), schemas validated with **Zod** |
-| Media | Cloudinary signed direct uploads |
-| Auth | Clerk (optional for citizens, required and allowlisted for admin) |
-| AI | `@anthropic-ai/sdk`, structured JSON output, model from `CLAUDE_MODEL` |
-| Maps | MapLibre GL JS (display) + geocoding (see Question 3) |
-| Queue / cron | See Question 4 (default: a MongoDB-backed job queue plus Vercel Cron, with no extra service) |
-| Publishing | X API v2 (OAuth 1.0a user context), chunked media upload. **Dry-run mode** until X keys are added |
-| Testing | **Vitest** (unit and integration), **React Testing Library** (components), **mongodb-memory-server** (real 2dsphere queries in tests), **MSW** (mocks Claude, Cloudinary, X, geocoder HTTP), **Playwright** (end-to-end) |
-| Quality | ESLint, Prettier, `tsc --noEmit`, one `pnpm verify` script that runs everything |
+| Area         | Decision                                                                                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Framework    | Next.js (latest stable, App Router, TypeScript strict), **pnpm**                                                                                                                                                         |
+| UI           | Tailwind v4 + shadcn/ui, using the **Twitter theme** you supplied (light and dark), Open Sans                                                                                                                            |
+| DB           | MongoDB Atlas via the official `mongodb` driver (no Mongoose: keeps the geo queries explicit), schemas validated with **Zod**                                                                                            |
+| Media        | Cloudinary signed direct uploads                                                                                                                                                                                         |
+| Auth         | Clerk (optional for citizens, required and allowlisted for admin)                                                                                                                                                        |
+| AI           | `@anthropic-ai/sdk`, structured JSON output, model from `CLAUDE_MODEL`                                                                                                                                                   |
+| Maps         | MapLibre GL JS (display) + geocoding (see Question 3)                                                                                                                                                                    |
+| Queue / cron | See Question 4 (default: a MongoDB-backed job queue plus Vercel Cron, with no extra service)                                                                                                                             |
+| Publishing   | X API v2 (OAuth 1.0a user context), chunked media upload. **Dry-run mode** until X keys are added                                                                                                                        |
+| Testing      | **Vitest** (unit and integration), **React Testing Library** (components), **mongodb-memory-server** (real 2dsphere queries in tests), **MSW** (mocks Claude, Cloudinary, X, geocoder HTTP), **Playwright** (end-to-end) |
+| Quality      | ESLint, Prettier, `tsc --noEmit`, one `pnpm verify` script that runs everything                                                                                                                                          |
 
 **Testing principle:** every external service (Claude, Cloudinary, X, geocoder, Clerk) sits behind a small interface in `src/server/services/*`. Unit tests use fakes, integration tests use MSW at the HTTP layer, and an opt-in `pnpm test:live` suite hits the real APIs with your keys (not run by default, so it costs nothing).
 
@@ -49,17 +61,19 @@ tests/
 ---
 
 ## Phase 1: Scaffold and foundations
-- [ ] `git init`, `.gitignore` (covers `.env*`), `.env.example` with every key and no values
-- [ ] Next.js + TypeScript strict + pnpm + ESLint/Prettier
-- [ ] Tailwind v4 + shadcn/ui init; paste the Twitter theme into `globals.css`; dark-mode toggle (`next-themes`)
-- [ ] Logo: transparent PNG/SVG, favicon set, OG image (see Question 6)
-- [ ] `lib/env.ts`: Zod-validated env (fails fast on startup; X keys optional means dry-run)
-- [ ] Test harness: Vitest, RTL, MSW, mongodb-memory-server, Playwright configured; `pnpm verify`
-- [ ] App shell: header (logo, Map, My Reports, theme toggle). **No admin link anywhere**
+
+- [x] `git init`, `.gitignore` (covers `.env*`), `.env.example` with every key and no values
+- [x] Next.js 16 + TypeScript strict + pnpm + ESLint/Prettier
+- [x] Tailwind v4 + shadcn/ui init; paste the Twitter theme into `globals.css`; dark-mode toggle (`next-themes`)
+- [x] Logo: redrawn as SVG (`public/logo.svg`, `src/app/icon.svg`); OG image in Phase 11
+- [x] `lib/env.ts`: Zod-validated env (fails fast on startup; X keys optional means dry-run)
+- [x] Test harness: Vitest (unit / components / integration / live projects), RTL, MSW, mongodb-memory-server, Playwright (desktop + mobile); `pnpm verify`
+- [x] App shell: header (logo, Report, Map, My Reports, theme toggle). **No admin link anywhere**
 
 **Tests:** env schema (missing or invalid keys), a smoke render of the shell, a Playwright check that the home page loads.
 
 ## Phase 2: Database layer and Bengaluru data
+
 - [ ] Mongo client singleton (safe under hot reload), typed collections: `bengaluru_wards`, `authorities`, `reports`, `confirmations`, `jobs`, `rate_limits`, `settings`
 - [ ] Index script: 2dsphere on `wards.geometry` and `reports.location`; compound `{issue_type, status, created_at}`; TTL on `rate_limits`
 - [ ] **Seed wards**: GBA 5 corporations and ward polygons as GeoJSON (source: Question 2)
@@ -69,15 +83,17 @@ tests/
 **Tests (real in-memory Mongo):** `$geoIntersects` returns the right ward for known points (e.g. Indiranagar, Jayanagar, Whitefield, Hebbal, Kengeri); points outside return none; the bounding-box reject; seed is idempotent.
 
 ## Phase 3: Location input and normalization (FR-1)
+
 - [ ] `parseMapLink()`: regex for `@lat,lng`, `!3d..!4d..`, `?q=lat,lng`, `ll=`, `query=`
 - [ ] `/api/location/resolve`: follows redirects for `maps.app.goo.gl` / `goo.gl/maps` with a **strict hostname allowlist on every hop**, a max of 5 hops, a timeout, no private IPs (SSRF), and a HEAD/GET fallback
 - [ ] `/api/location/search`: autocomplete biased and limited to Bengaluru (provider per Question 3), debounced, cached
 - [ ] Reverse geocode to `formatted_address`
-- [ ] UI: three tabs (Use my location · Paste map link · Search), MapLibre map with a **draggable pin**, out-of-bounds message: *"Pin2Action is currently live only for Bengaluru"*
+- [ ] UI: three tabs (Use my location · Paste map link · Search), MapLibre map with a **draggable pin**, out-of-bounds message: _"Pin2Action is currently live only for Bengaluru"_
 
 **Tests:** a table of 20+ real-world link formats, SSRF cases (evil host, redirect to `169.254.169.254`, `localhost`, non-https), out-of-bounds coordinates, a component test of the tabs, and a Playwright test with mocked geolocation.
 
 ## Phase 4: Media upload via Cloudinary (FR-2)
+
 - [ ] `/api/upload-signature`: signs only after validating declared type and size (image ≤10 MB JPEG/PNG/WebP; video ≤50 MB MP4/MOV), with a fixed folder, `resource_type`, and an `upload_preset` locked server-side
 - [ ] Client: checks video duration (≤30s) with a `<video>` metadata probe **before** asking for a signature; upload progress shown
 - [ ] Server re-verifies the uploaded asset with the Cloudinary Admin API (real bytes, duration, format); the client is never trusted
@@ -87,6 +103,7 @@ tests/
 **Tests:** signature params, oversized and unsupported-type rejects, keyframe and transformation URL builders, server-side re-verification with mocked Cloudinary.
 
 ## Phase 5: Claude pipeline (Section 4, Steps 1–3)
+
 - [ ] `services/claude`: a thin wrapper with structured JSON output, Zod-parsed, retry on 429/529 with backoff, timeout, token and cost logging
 - [ ] **Gatekeeper** (vision): image or keyframe URL plus description, returning the exact PRD JSON. Auto-reject when `!is_valid_civic_issue || is_spam_or_nsfw || is_defamatory_or_personal_attack || confidence < 0.70`; maps reason codes to friendly messages
 - [ ] **Dedup tie-breaker** (text): new summary vs ≤5 candidates, returning `{is_duplicate, matched_report_id, reason}`; `matched_report_id` must be one of the candidate IDs (guards against a made-up ID)
@@ -96,6 +113,7 @@ tests/
 **Tests:** golden fixtures through a mocked Claude (valid pothole, spam selfie, NSFW, defamatory text, low confidence, Kannada text, malformed JSON leading to a retry and then a safe reject); tweet guards fuzzed with nasty inputs. `test:live` runs about 6 real images through the real model once to sanity-check the prompts.
 
 ## Phase 6: Routing and deduplication (FR-3, FR-4)
+
 - [ ] `routing.ts`: point to ward and corporation, then issue_type to department, then Tier 1 + Tier 2 (always), adding Tier 3 if severity ≥ 4; dedupe and **cap at 2–4 handles**; only `is_active` handles
 - [ ] `dedup.ts` Stage 1: `$near` with a per-category radius and window (30–50 m / 75–100 m / 300–500 m; 14–30 days, configurable), status not resolved or rejected
 - [ ] Stage 2: Claude tie-breaker only when candidates exist
@@ -104,14 +122,16 @@ tests/
 **Tests (in-memory Mongo):** radius boundaries per category (49 m vs 51 m), time window, status filter, handle cap and tier logic, the same fingerprint confirming twice, escalation firing exactly once at 5 and once at 10 under concurrent confirmations.
 
 ## Phase 7: Submission API and citizen flow
+
 - [ ] `POST /api/reports`: rate limit (5/hour per IP+device fingerprint, Mongo TTL) → validate → gatekeeper → dedup → route → write tweet → insert `queued` → enqueue publish job with jitter
 - [ ] Idempotency key per submission (double-tap safe)
-- [ ] Citizen UI: a stepper (Location → Evidence → Describe → Submit), with result screens: *Queued*, *Already reported nearby (boosted)*, *Couldn't verify* (friendly reason)
+- [ ] Citizen UI: a stepper (Location → Evidence → Describe → Submit), with result screens: _Queued_, _Already reported nearby (boosted)_, _Couldn't verify_ (friendly reason)
 - [ ] `/report/[id]` public status page (no PII); optional Clerk sign-in links reports to the user, giving **My Reports**
 
 **Tests:** route integration across every branch (reject, duplicate, new), rate-limit 6th request returns 429, idempotent replay, and a Playwright end-to-end of the full happy path plus the duplicate path with mocked services.
 
 ## Phase 8: X publishing queue (FR-5)
+
 - [ ] `services/x`: OAuth 1.0a signing, chunked media upload (INIT → APPEND → FINALIZE → STATUS poll for video), `POST /2/tweets`, reply-to for escalations
 - [ ] Jobs collection: `run_after` (random jitter), attempts, exponential backoff, lock with lease (no double-post), dead-letter
 - [ ] Guardrails: **daily cap** (start at 5/day, set in the admin console), quiet hours, no URLs, ramp schedule
@@ -121,6 +141,7 @@ tests/
 **Tests:** OAuth signature against known vectors, chunked-upload sequence via MSW, retry and backoff, lock contention (2 workers, 1 post), daily cap, no URL ever reaches the payload.
 
 ## Phase 9: Public map and leaderboard (FR-6)
+
 - [ ] `/map`: MapLibre with clustered pins coloured by status (open, escalated, resolved), a popup with summary, thumbnail, confirmation count, and an X link if published
 - [ ] Filters by issue type, status, and corporation; a bbox API with pagination
 - [ ] Ward and corporation leaderboard (open counts, resolution rate)
@@ -128,6 +149,7 @@ tests/
 **Tests:** bbox query correctness, a leaderboard aggregation on fixtures, a component render, a Playwright test that the map loads pins.
 
 ## Phase 10: Hidden admin console
+
 - [ ] Route at `/${ADMIN_ROUTE_SLUG}`: a server check runs in **every** page and API route (Clerk session + email in `ADMIN_ALLOWED_EMAILS`), and anything else gets `notFound()`; `noindex`; absent from nav, sitemap, and robots
 - [ ] Tabs: **Auto-rejected** (audit, override to re-queue), **Duplicate merges**, **Publish queue** (status, errors, retry, cancel, dry-run previews), **Authorities editor** (inline edit handles, tier, active, verified), **Settings** (daily cap, radii, windows, confidence threshold), **Report status** (mark resolved)
 - [ ] Cron: purge rejected Cloudinary media older than 7 days
@@ -135,6 +157,7 @@ tests/
 **Tests:** anonymous, signed-in non-admin, and wrong slug each return **404** (pages and APIs); admin sees data; mutations are audited; the purge job deletes only rejected media older than 7 days.
 
 ## Phase 11: Hardening and launch prep
+
 - [ ] Security headers/CSP, input size limits, no secrets in client bundles (build-time check), PII scrub in logs
 - [ ] Error boundaries, loading states, mobile-first a11y pass (axe in Playwright)
 - [ ] `sitemap.ts` / `robots.ts` (public routes only)
@@ -146,6 +169,7 @@ tests/
 ---
 
 ## Definition of done (whole app)
+
 - All PRD FRs (1–6), Section 4 pipeline, Section 6 schema, and Section 7 guardrails implemented
 - `pnpm verify` (lint, typecheck, unit, integration, e2e) green
 - `pnpm test:live` run once successfully against your real Claude, Cloudinary, and Mongo

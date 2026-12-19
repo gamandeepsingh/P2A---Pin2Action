@@ -117,14 +117,14 @@ tests/
 
 **Tests:** `decide()` reject table, PII scrubber (Indian phone formats, email, Aadhaar, keeps road names and pincodes), tweet guards (URL shapes, mentions, hashtag/emoji caps, banned prefixes, weighted length, handle-preserving trim, similarity), and the real SDK through MSW: request shape (model, effort, structured format, image blocks, scrubbed text, fallback beta header), refusals, 529 and malformed JSON, writer regenerate and fallback, dedup candidate cap. `test:live` sends 6 real images and one tweet through the real models (skipped unless `ANTHROPIC_API_KEY` is an Anthropic Console key).
 
-## Phase 6: Routing and deduplication (FR-3, FR-4)
+## Phase 6: Routing and deduplication (FR-3, FR-4) ✅
 
-- [ ] `routing.ts`: point to ward and corporation, then issue_type to department, then Tier 1 + Tier 2 (always), adding Tier 3 if severity ≥ 4; dedupe and **cap at 2–4 handles**; only `is_active` handles
-- [ ] `dedup.ts` Stage 1: `$near` with a per-category radius and window (30–50 m / 75–100 m / 300–500 m; 14–30 days, configurable), status not resolved or rejected
-- [ ] Stage 2: Claude tie-breaker only when candidates exist
-- [ ] Merge on duplicate: `$inc confirmation_count`, push media, insert into `confirmations` with a hashed fingerprint (unique index blocks repeat upvotes); at exactly **5 and 10** enqueue a Tier 3 escalation reply job (idempotent)
+- [x] `routing.ts`: ward and corporation → active authorities for the issue type. Tier 1 (local body, plus a second local department such as zonal traffic police), Tier 2 (city body, same department preferred), Tier 3 added when severity ≥ 4. Always **2–4 unique handles**, ordered local → city → escalation; falls back to general civic handles when a category has only one owner. Returns the escalation handles for later replies and any unverified handles used
+- [x] `dedup.ts` Stage 1: `$geoNear` with the category radius and window (admin-overridable through `settings.dedup_rules`), open statuses only, nearest 5
+- [x] Stage 2: Claude tie-breaker only when candidates exist
+- [x] Merge: one confirmation per fingerprint (unique index; the original reporter can't count twice), atomic `$inc`, media appended (gallery capped at 20), and at exactly **5 and 10** an `escalation_reply` job with a unique dedupe key
 
-**Tests (in-memory Mongo):** radius boundaries per category (49 m vs 51 m), time window, status filter, handle cap and tier logic, the same fingerprint confirming twice, escalation firing exactly once at 5 and once at 10 under concurrent confirmations.
+**Tests:** radius boundaries (39/41 m, 49/51 m, 98/102 m, 495/505 m), time window, status and category filters, the 5-candidate cap, settings overrides, the judge never called with no candidates, repeat and original-reporter confirmations, no merging into resolved reports, gallery cap, **18 concurrent confirmations (13 unique) → exactly one escalation at 5 and one at 10**, and the routing table across every category × corporation × severity against the real seed handles.
 
 ## Phase 7: Submission API and citizen flow
 

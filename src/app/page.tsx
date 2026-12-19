@@ -1,5 +1,5 @@
 import { LogoMark } from "@/components/layout/logo";
-import { ReportLocationStep } from "@/components/report/report-location-step";
+import { ReportForm } from "@/components/report/report-form";
 
 export default function HomePage() {
   return (
@@ -12,12 +12,7 @@ export default function HomePage() {
           route it to the right authority and post it on X.
         </p>
       </section>
-      <section aria-labelledby="where" className="mx-auto max-w-xl space-y-3">
-        <h2 id="where" className="text-lg font-bold">
-          1. Where is the problem?
-        </h2>
-        <ReportLocationStep />
-      </section>
+      <ReportForm />
     </div>
   );
 }

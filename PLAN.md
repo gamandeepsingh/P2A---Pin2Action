@@ -89,22 +89,23 @@ tests/
 - [x] `resolveMapLink()`: expands `maps.app.goo.gl` / `goo.gl/maps` with manual redirects, an https-only Google hostname allowlist on every hop, 5 hops max, 5 s per hop, bodies never read (SSRF)
 - [x] Google geocoder (server-side key): legacy Places Autocomplete and Details (session tokens), Geocoding (reverse and text), all limited to Bengaluru; reverse results cached on an ~11 m grid
 - [x] Reporter fingerprint (salted hash of IP plus device cookie) and a MongoDB fixed-window rate limiter keyed on IP hash
-- [x] `/api/location/{reverse,resolve,search,place}`: point → ward, corporation and address, or *"Pin2Action is currently live only for Bengaluru"*
+- [x] `/api/location/{reverse,resolve,search,place}`: point → ward, corporation and address, or _"Pin2Action is currently live only for Bengaluru"_
 - [x] UI: GPS / Map link / Search tabs, MapLibre map (OpenFreeMap positron/dark) with a draggable pin and tap-to-move, ward and corporation card
 
 **Tests:** 30 link formats, SSRF cases (metadata IP, localhost, http downgrade, look-alike hosts, redirect loops), geocoder through MSW, rate limiter (limits, windows, concurrency), location routes against in-memory Mongo, picker component tests, and Playwright against the live backend (desktop and mobile, with no console or map-worker errors).
 
 > Note: Places API (New) is not enabled on the Google key, so the legacy Places endpoints are used. Enabling the new API later only needs a change to `services/geocoder/google.ts`.
 
-## Phase 4: Media upload via Cloudinary (FR-2)
+## Phase 4: Media upload via Cloudinary (FR-2) ✅
 
-- [ ] `/api/upload-signature`: signs only after validating declared type and size (image ≤10 MB JPEG/PNG/WebP; video ≤50 MB MP4/MOV), with a fixed folder, `resource_type`, and an `upload_preset` locked server-side
-- [ ] Client: checks video duration (≤30s) with a `<video>` metadata probe **before** asking for a signature; upload progress shown
-- [ ] Server re-verifies the uploaded asset with the Cloudinary Admin API (real bytes, duration, format); the client is never trusted
-- [ ] Derived URLs: `f_auto,q_auto` display URL; video keyframe JPG (`so_auto` / `so_2`) for Claude Vision; optional blur/pixelate transformation helper
-- [ ] Description field (EN / ಕನ್ನಡ / हिंदी / Hinglish / Kanglish), with character limits
+- [x] `/api/upload-signature`: validates declared type, size and duration **before** signing; the server picks the folder (`p2a/reports/YYYY-MM`) and a random `public_id`, locks `allowed_formats`, and sets `overwrite=false`; rate-limited to 20/hour/IP
+- [x] Client: checks video length (≤30 s) in the browser before asking for a signature; direct XHR upload with progress, retry and remove; up to 3 files; "Take photo" (rear camera) and "Gallery"
+- [x] `verifyAsset()` re-checks the real asset through the Admin API (type, format, bytes, duration, folder ownership)
+- [x] Delivery URLs: `f_auto,q_auto` display, thumbnails, a 1568 px JPEG for Claude Vision (videos use the `so_auto` keyframe), a face-pixelated variant, and X-friendly transcodes
+- [x] `destroy()` for the 7-day purge of rejected media (scheduled in Phase 10)
+- [x] Description field (EN / ಕನ್ನಡ / हिंदी / Hinglish / Kanglish), 10–1000 characters
 
-**Tests:** signature params, oversized and unsupported-type rejects, keyframe and transformation URL builders, server-side re-verification with mocked Cloudinary.
+**Tests:** media rules table, the signature matches Cloudinary's documented example, ticket contents, `verifyAsset` rejections through MSW, the signing route (422s and rate limit), uploader component (CORS preflight, client-side refusals, retry, 3-file cap), Playwright with Cloudinary intercepted, and a **live** round trip (`pnpm test:live`: upload → verify → JPEG transform → tampered signature returns 401 → delete).
 
 ## Phase 5: Claude pipeline (Section 4, Steps 1–3)
 

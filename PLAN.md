@@ -138,15 +138,17 @@ tests/
 
 **Tests:** pipeline integration across every branch (new, each reject code, out of bounds, unverifiable media, AI down, duplicate, AI says different, repeat reporter, idempotent replay including concurrent), route tests (400/422/503, 6th submission → 429, user id and device cookie), read model (no PII, privacy pixelation), fixed votes (repeat, concurrent, rejected), stepper component (gating, body, 503 retry keeps the key, rejection retry gets a new key, reset), and Playwright on desktop + mobile with deterministic AI (`P2A_FAKE_AI=1`, ignored in production) against a separate `pin2action_e2e` database: queued → status page, duplicate boosting the count, rejection and edit, unknown id, My Reports signed out.
 
-## Phase 8: X publishing queue (FR-5)
+## Phase 8: X publishing queue (FR-5) ✅
 
-- [ ] `services/x`: OAuth 1.0a signing, chunked media upload (INIT → APPEND → FINALIZE → STATUS poll for video), `POST /2/tweets`, reply-to for escalations
-- [ ] Jobs collection: `run_after` (random jitter), attempts, exponential backoff, lock with lease (no double-post), dead-letter
-- [ ] Guardrails: **daily cap** (start at 5/day, set in the admin console), quiet hours, no URLs, ramp schedule
-- [ ] `/api/jobs/process` triggered by cron and protected by `CRON_SECRET`
-- [ ] **Dry-run mode** (no X keys): writes the would-be post to the DB and admin console, marks it `published (dry-run)`
+- [x] `services/x`: OAuth 1.0a signing (verified against X's documented example), v2 chunked media upload (`/2/media/upload/initialize` → `append` × 4 MB segments → `finalize` → `STATUS` polling for video), `POST /2/tweets` with media and `reply.in_reply_to_tweet_id`. 429/5xx are retryable (honouring `x-rate-limit-reset`); other 4xx dead-letter
+- [x] Job runner: atomic claim with a 5-minute lease (expired leases are reclaimable; a late worker can't settle a job it lost), exponential backoff with jitter (1 min → 1 h), dead-letter after `max_attempts`; deferrals (quiet hours, cap) don't use up attempts
+- [x] `publish_report`: the tweet is written at publish time with the last 20 posts for the near-duplicate check; the report is claimed before posting (no double posts) and released if posting fails; media goes out as X-friendly Cloudinary renditions (faces pixelated when flagged; 1 video or up to 4 images)
+- [x] `escalation_reply`: waits for the original post, then replies on the thread tagging Tier 3 + the local body with short varied text; replies are recorded on the report
+- [x] Guardrails: **daily cap** (settings, default 5; dry-run posts count too), quiet hours 23:00–07:00 IST plus jitter, a final URL check before anything reaches X. Ramp-up is done by raising the cap in the admin console
+- [x] `/api/jobs/process` (GET/POST) protected by `Authorization: Bearer $CRON_SECRET` (constant-time compare), drains up to 5 jobs in a 45 s budget; `vercel.json` cron every 5 minutes
+- [x] **Dry-run** unless all four OAuth keys are set **and** `X_PUBLISH_MODE=live`: posts are stored with `x_dry_run: true` and a `dryrun-…` id
 
-**Tests:** OAuth signature against known vectors, chunked-upload sequence via MSW, retry and backoff, lock contention (2 workers, 1 post), daily cap, no URL ever reaches the payload.
+**Tests:** OAuth base string and signature vector, percent-encoding, chunked upload sequence (image, 3-segment video with processing polls, failed processing) via MSW, post body, 429/403 classification, publishers (URL refusal, video-alone and 4-image rules), IST quiet hours/day boundaries, backoff curve, 8 workers racing for 1 job, lease expiry, dead-lettering, deferral accounting, publish (dry-run, recent posts, quiet hours, daily cap incl. yesterday, AI down, X 403, URL never posted, privacy media), escalation (waits, live reply with Tier 3, dry-run, resolved), and cron auth.
 
 ## Phase 9: Public map and leaderboard (FR-6)
 

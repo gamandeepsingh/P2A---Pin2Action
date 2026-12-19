@@ -150,13 +150,14 @@ tests/
 
 **Tests:** OAuth base string and signature vector, percent-encoding, chunked upload sequence (image, 3-segment video with processing polls, failed processing) via MSW, post body, 429/403 classification, publishers (URL refusal, video-alone and 4-image rules), IST quiet hours/day boundaries, backoff curve, 8 workers racing for 1 job, lease expiry, dead-lettering, deferral accounting, publish (dry-run, recent posts, quiet hours, daily cap incl. yesterday, AI down, X 403, URL never posted, privacy media), escalation (waits, live reply with Tier 3, dry-run, resolved), and cron auth.
 
-## Phase 9: Public map and leaderboard (FR-6)
+## Phase 9: Public map and leaderboard (FR-6) ✅
 
-- [ ] `/map`: MapLibre with clustered pins coloured by status (open, escalated, resolved), a popup with summary, thumbnail, confirmation count, and an X link if published
-- [ ] Filters by issue type, status, and corporation; a bbox API with pagination
-- [ ] Ward and corporation leaderboard (open counts, resolution rate)
+- [x] `/map`: MapLibre with client-side clustering; pins coloured by status (open = queued/published, escalated, resolved) and sized by report count; clusters zoom in on click; popups load `GET /api/reports/:id` and are built with DOM APIs (no HTML injection); X link only for real posts
+- [x] Filters: issue type, corporation, status toggles (at least one stays on); `GET /api/map/reports?bbox=…` with `$geoWithin`, `_id` cursor pagination (500 per page, up to 4 pages), short public CDN cache, 120/min rate limit; refetches on pan/zoom (debounced)
+- [x] Leaderboard by corporation and ward: open, resolved, resolution rate (server-rendered)
+- [x] Fixed a theme-toggle hydration mismatch found while checking dark mode screenshots
 
-**Tests:** bbox query correctness, a leaderboard aggregation on fixtures, a component render, a Playwright test that the map loads pins.
+**Tests:** bbox inclusion/exclusion, rejected never shown, type/status/corporation filters, cursor paging without repeats, leaderboard aggregation, API validation (6 bad queries) and caching, public report endpoint, filter component (never zero statuses), leaderboard table, Playwright map load (pins, canvas, leaderboard, no console errors) and status filtering.
 
 ## Phase 10: Hidden admin console
 

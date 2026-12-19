@@ -3,7 +3,11 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    // `server-only` throws outside a React Server environment; tests exercise server code directly.
+    alias: { "server-only": new URL("./tests/setup/empty-module.ts", import.meta.url).pathname },
+  },
   test: {
     // Keep secrets out of tests: test env comes from tests/setup/env.ts only.
     env: { NODE_ENV: "test" },

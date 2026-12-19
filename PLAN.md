@@ -168,15 +168,15 @@ tests/
 
 **Tests:** proxy routing table, verified/allowlisted email rules, server actions return 404 for non-admins and change nothing, requeue/retry/cancel/moderation, authority create/update diff and validation, settings round-trip and validation, purge (7-day boundary, accepted media untouched, Cloudinary failure retried), and Playwright: `/x-admin` and unknown paths are 404, the slug shows anonymous visitors "not found" with `noindex`, and the slug never appears in public pages. _Not covered automatically:_ the signed-in admin UI itself (needs a real Clerk admin session).
 
-## Phase 11: Hardening and launch prep
+## Phase 11: Hardening and launch prep ✅
 
-- [ ] Security headers/CSP, input size limits, no secrets in client bundles (build-time check), PII scrub in logs
-- [ ] Error boundaries, loading states, mobile-first a11y pass (axe in Playwright)
-- [ ] `sitemap.ts` / `robots.ts` (public routes only)
-- [ ] README: setup, seeding, cron, X ramp plan, how to run `test:live`
-- [ ] Week 4 soft-launch checklist: 20–30 real spots across East, Central, and South, routing accuracy sheet, prompt tuning
+- [x] Security headers (nosniff, frame DENY, referrer, permissions, HSTS in prod) and a CSP set through Clerk's middleware; JSON bodies capped at 16 KB; a build-time check that no secret value or the admin slug ends up in `.next/static`; logs carry error messages and token counts only, never report text or user data
+- [x] Error boundaries (`error.tsx`, `global-error.tsx`), a not-found page, and an axe pass on mobile and desktop in light and dark themes
+- [x] `sitemap.ts` / `robots.ts` (public routes only; the admin path is never mentioned)
+- [x] README: setup, env vars, seeding, cron (including the Vercel Hobby limit), X ramp plan, testing and `test:live`
+- [x] Week 4 soft-launch checklist written in the README. Running it needs real reports in the field.
 
-**Tests:** full `pnpm verify` green; Playwright a11y and mobile viewport; a bundle check that no `*_SECRET`/`API_KEY` strings appear.
+**Tests:** `readJson` size limits (unit); Playwright axe checks on `/`, `/map`, `/my-reports` and an unknown report (desktop and Pixel 7, plus dark mode), security headers and CSP, robots and sitemap; `pnpm check:bundle`. _Known exception:_ white text on the brand blue (#1D9BF0) is about 3.0:1, below AA for normal text, so `.bg-primary` is excluded from the contrast rule until the brand colour is decided.
 
 ---
 

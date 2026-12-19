@@ -95,6 +95,8 @@ export interface ReportDoc {
   updated_at: Date;
   published_at?: Date | null;
   resolved_at?: Date | null;
+  /** Set when rejected media was deleted from Cloudinary by the 7-day purge. */
+  media_purged_at?: Date;
 }
 
 export type ConfirmationKind = "duplicate" | "fixed";

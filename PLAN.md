@@ -107,15 +107,15 @@ tests/
 
 **Tests:** media rules table, the signature matches Cloudinary's documented example, ticket contents, `verifyAsset` rejections through MSW, the signing route (422s and rate limit), uploader component (CORS preflight, client-side refusals, retry, 3-file cap), Playwright with Cloudinary intercepted, and a **live** round trip (`pnpm test:live`: upload → verify → JPEG transform → tampered signature returns 401 → delete).
 
-## Phase 5: Claude pipeline (Section 4, Steps 1–3)
+## Phase 5: Claude pipeline (Section 4, Steps 1–3) ✅
 
-- [ ] `services/claude`: a thin wrapper with structured JSON output, Zod-parsed, retry on 429/529 with backoff, timeout, token and cost logging
-- [ ] **Gatekeeper** (vision): image or keyframe URL plus description, returning the exact PRD JSON. Auto-reject when `!is_valid_civic_issue || is_spam_or_nsfw || is_defamatory_or_personal_attack || confidence < 0.70`; maps reason codes to friendly messages
-- [ ] **Dedup tie-breaker** (text): new summary vs ≤5 candidates, returning `{is_duplicate, matched_report_id, reason}`; `matched_report_id` must be one of the candidate IDs (guards against a made-up ID)
-- [ ] **Tweet writer**: system prompt per the PRD rules. Post-processing guards enforce the rules in code, not just in the prompt: strip URLs, `@`, `#` beyond 1, emojis beyond 1, phone numbers and names; banned prefixes; length ≤ 280 minus the reserved handle length; near-duplicate check against recent posts
-- [ ] Prompts kept in versioned files so tone can be tuned in Week 4
+- [x] `services/claude`: Anthropic SDK singleton (60 s timeout, SDK retries on 429/529), `CLAUDE_MODEL` (fast, `claude-haiku-5-5`) and `CLAUDE_WRITER_MODEL` (`claude-sonnet-5-5`), token usage logging. Structured output through `messages.parse` + Zod (`output_config.format`)
+- [x] **Gatekeeper** (vision): up to 3 image or keyframe URLs plus scrubbed description, returning the PRD JSON plus a `reject_code`. Auto-rejects on spam/NSFW, defamation, not-civic, or confidence below the admin setting (default 0.70); severity and confidence are clamped; a model refusal is a safe reject. API failure or malformed output raises `ClaudeUnavailableError`, so the report is retried later and never auto-rejected by an outage
+- [x] **Dedup tie-breaker** (text, low effort): new summary vs ≤5 candidates; a `matched_report_id` that isn't a candidate is discarded
+- [x] **Tweet writer** (Sonnet with server-side refusal fallback `fallbacks: "default"`): code-level guards strip URLs, mentions, extra hashtags/emojis and PII, flag template prefixes, and fit the 280 limit using X's character weighting after the handles are appended. A draft is regenerated (up to 3 tries) on a template prefix, near-duplicate of a recent post, or a body that is too short; after that a fact-only fallback sentence is used
+- [x] Prompts are versioned (`gate-v1`, `dedup-v1`, `writer-v1`) in `src/server/pipeline/prompts/`; citizen text is wrapped in tags and the prompts tell the model never to follow instructions found inside it
 
-**Tests:** golden fixtures through a mocked Claude (valid pothole, spam selfie, NSFW, defamatory text, low confidence, Kannada text, malformed JSON leading to a retry and then a safe reject); tweet guards fuzzed with nasty inputs. `test:live` runs about 6 real images through the real model once to sanity-check the prompts.
+**Tests:** `decide()` reject table, PII scrubber (Indian phone formats, email, Aadhaar, keeps road names and pincodes), tweet guards (URL shapes, mentions, hashtag/emoji caps, banned prefixes, weighted length, handle-preserving trim, similarity), and the real SDK through MSW: request shape (model, effort, structured format, image blocks, scrubbed text, fallback beta header), refusals, 529 and malformed JSON, writer regenerate and fallback, dedup candidate cap. `test:live` sends 6 real images and one tweet through the real models (skipped unless `ANTHROPIC_API_KEY` is an Anthropic Console key).
 
 ## Phase 6: Routing and deduplication (FR-3, FR-4)
 

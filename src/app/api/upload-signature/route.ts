@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { readJson } from "@/server/http/body";
 import { z } from "zod";
 import { checkMedia } from "@/lib/media";
 import { enforceRateLimit, jsonError, requestContext, withDeviceCookie } from "@/server/http/context";
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
   const limited = await enforceRateLimit(ctx, RATE_LIMITS.uploadSign);
   if (limited) return limited;
 
-  const body = Body.safeParse(await req.json().catch(() => null));
+  const body = Body.safeParse(await readJson(req));
   if (!body.success) return jsonError(400, "bad_request", "Invalid upload request");
 
   const check = checkMedia({ mime: body.data.mime, bytes: body.data.bytes, durationSec: body.data.duration });

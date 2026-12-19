@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { readJson } from "@/server/http/body";
 import { SubmitReportSchema } from "@/lib/report-api";
 import { getDb } from "@/server/db/client";
 import { enforceRateLimit, jsonError, requestContext, withDeviceCookie } from "@/server/http/context";
@@ -11,7 +12,7 @@ import { RATE_LIMITS } from "@/server/services/ratelimit";
 /** POST /api/reports — the whole citizen submission (PRD §4). */
 export async function POST(req: NextRequest) {
   const ctx = requestContext(req);
-  const body = SubmitReportSchema.safeParse(await req.json().catch(() => null));
+  const body = SubmitReportSchema.safeParse(await readJson(req));
   if (!body.success) return jsonError(400, "bad_request", "Some details are missing — please check the form.");
 
   const limited = await enforceRateLimit(ctx, RATE_LIMITS.reportSubmit);

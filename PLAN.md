@@ -126,14 +126,17 @@ tests/
 
 **Tests:** radius boundaries (39/41 m, 49/51 m, 98/102 m, 495/505 m), time window, status and category filters, the 5-candidate cap, settings overrides, the judge never called with no candidates, repeat and original-reporter confirmations, no merging into resolved reports, gallery cap, **18 concurrent confirmations (13 unique) → exactly one escalation at 5 and one at 10**, and the routing table across every category × corporation × severity against the real seed handles.
 
-## Phase 7: Submission API and citizen flow
+## Phase 7: Submission API and citizen flow ✅
 
-- [ ] `POST /api/reports`: rate limit (5/hour per IP+device fingerprint, Mongo TTL) → validate → gatekeeper → dedup → route → write tweet → insert `queued` → enqueue publish job with jitter
-- [ ] Idempotency key per submission (double-tap safe)
-- [ ] Citizen UI: a stepper (Location → Evidence → Describe → Submit), with result screens: _Queued_, _Already reported nearby (boosted)_, _Couldn't verify_ (friendly reason)
-- [ ] `/report/[id]` public status page (no PII); optional Clerk sign-in links reports to the user, giving **My Reports**
+- [x] `POST /api/reports`: validate → rate limit (5/hour per IP) → server-side locate (ward, corporation, address) → verify every asset with the Cloudinary Admin API → gatekeeper → dedup (merge) or route → insert `queued` → enqueue a publish job with 3–25 min jitter. **Change from the original plan:** the tweet is written by the publish job (Phase 8), not during the request, so the near-duplicate check sees what was actually posted recently and the citizen doesn't wait on the writer
+- [x] Claude unavailable → `503` with `Retry-After`; nothing is stored, and the client retries with the same key
+- [x] Idempotency key per attempt (unique on reports and on duplicate confirmations): double taps, retries and concurrent replays return the first result
+- [x] Rejections are stored as `rejected` (reason shown in My Reports; media purged in Phase 10). Phone numbers, emails and Aadhaar-like numbers are scrubbed before storage
+- [x] Citizen UI: vertical stepper (Location → Evidence → Describe → Submit) with live step ticks and hints, result screens _Queued_ (handles shown), _Already reported nearby_ (count), _Couldn't verify_ (friendly reason, edit and retry)
+- [x] `/report/[id]` public status page: no fingerprints, user ids or raw text; faces pixelated when the AI flagged privacy; rejected reports 404; **"It's fixed"** votes (one per fingerprint, resolved at 3)
+- [x] Clerk: optional sign-in in the header (`proxy.ts` + `ClerkProvider`), reports linked to the user, **My Reports** (including rejections and their reasons)
 
-**Tests:** route integration across every branch (reject, duplicate, new), rate-limit 6th request returns 429, idempotent replay, and a Playwright end-to-end of the full happy path plus the duplicate path with mocked services.
+**Tests:** pipeline integration across every branch (new, each reject code, out of bounds, unverifiable media, AI down, duplicate, AI says different, repeat reporter, idempotent replay including concurrent), route tests (400/422/503, 6th submission → 429, user id and device cookie), read model (no PII, privacy pixelation), fixed votes (repeat, concurrent, rejected), stepper component (gating, body, 503 retry keeps the key, rejection retry gets a new key, reset), and Playwright on desktop + mobile with deterministic AI (`P2A_FAKE_AI=1`, ignored in production) against a separate `pin2action_e2e` database: queued → status page, duplicate boosting the count, rejection and edit, unknown id, My Reports signed out.
 
 ## Phase 8: X publishing queue (FR-5)
 

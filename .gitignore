@@ -47,3 +47,6 @@ next-env.d.ts
 /test-results/
 /blob-report/
 /playwright/.cache/
+
+# copied from node_modules on install
+/public/vendor/

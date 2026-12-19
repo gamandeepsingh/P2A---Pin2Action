@@ -4,3 +4,4 @@ node_modules
 src/components/ui
 data
 PRD.txt
+public/vendor

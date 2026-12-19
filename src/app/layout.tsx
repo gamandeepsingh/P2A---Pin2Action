@@ -31,7 +31,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <SiteHeader />
             <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">{children}</main>
             <footer className="text-muted-foreground border-t py-6 text-center text-sm">
-              Pin2Action · Pin it. Tag them. Get it fixed. · Live in Bengaluru
+              <p>Pin2Action · Pin it. Tag them. Get it fixed. · Live in Bengaluru</p>
+              <p className="mt-1 text-xs">
+                Ward boundaries ©{" "}
+                <a
+                  className="underline"
+                  href="https://www.openstreetmap.org/copyright"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  OpenStreetMap contributors
+                </a>
+              </p>
             </footer>
             <Toaster richColors position="top-center" />
           </TooltipProvider>

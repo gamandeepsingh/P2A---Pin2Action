@@ -83,6 +83,7 @@ export interface MergeInput {
   user_id: string | null;
   note?: string | null;
   media?: MediaItem[];
+  idempotency_key?: string;
 }
 
 export type MergeResult =
@@ -118,6 +119,7 @@ export async function mergeIntoReport(
       user_id: input.user_id,
       note: input.note ?? null,
       media_url: input.media?.[0]?.url ?? null,
+      ...(input.idempotency_key ? { idempotency_key: input.idempotency_key } : {}),
       created_at: now,
     });
   } catch (err) {

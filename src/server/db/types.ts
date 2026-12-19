@@ -106,6 +106,8 @@ export interface ConfirmationDoc {
   user_id: string | null;
   note: string | null;
   media_url: string | null;
+  /** Set when the confirmation came from a report submission (replay-safe). */
+  idempotency_key?: string;
   created_at: Date;
 }
 

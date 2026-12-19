@@ -27,6 +27,10 @@ export async function ensureIndexes(db: Db) {
       { report_id: 1, kind: 1, reporter_fingerprint: 1 },
       { unique: true, name: "one_vote_per_reporter" },
     ),
+    c.confirmations.createIndex(
+      { idempotency_key: 1 },
+      { unique: true, name: "idempotency_unique", partialFilterExpression: { idempotency_key: { $type: "string" } } },
+    ),
 
     c.jobs.createIndex({ dedupe_key: 1 }, { unique: true, name: "dedupe_key_unique" }),
     c.jobs.createIndex({ status: 1, run_after: 1 }, { name: "due_jobs" }),

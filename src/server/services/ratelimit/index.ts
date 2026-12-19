@@ -21,6 +21,7 @@ export const RATE_LIMITS = {
   locationResolve: { bucket: "loc-resolve", limit: 20, windowSec: 60 },
   locationReverse: { bucket: "loc-reverse", limit: 60, windowSec: 60 },
   confirm: { bucket: "confirm", limit: 30, windowSec: 3600 },
+  mapRead: { bucket: "map", limit: 120, windowSec: 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
 /**

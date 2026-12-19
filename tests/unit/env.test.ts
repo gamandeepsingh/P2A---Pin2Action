@@ -27,13 +27,27 @@ describe("parseServerEnv", () => {
     expect(parseServerEnv(base).ADMIN_ALLOWED_EMAILS).toEqual(["me@example.com", "other@x.in"]);
   });
 
+  const xKeys = { X_API_KEY: "a", X_API_SECRET: "b", X_ACCESS_TOKEN: "c", X_ACCESS_TOKEN_SECRET: "d" };
+
   it("runs X publishing in dry-run mode unless all four X keys are present", () => {
-    expect(parseServerEnv(base).xEnabled).toBe(false);
-    expect(parseServerEnv({ ...base, X_API_KEY: "a", X_API_SECRET: "b", X_ACCESS_TOKEN: "c" }).xEnabled).toBe(false);
-    expect(
-      parseServerEnv({ ...base, X_API_KEY: "a", X_API_SECRET: "b", X_ACCESS_TOKEN: "c", X_ACCESS_TOKEN_SECRET: "d" })
-        .xEnabled,
-    ).toBe(true);
+    expect(parseServerEnv(base).xConfigured).toBe(false);
+    expect(parseServerEnv({ ...base, ...xKeys, X_ACCESS_TOKEN_SECRET: "" }).xConfigured).toBe(false);
+    expect(parseServerEnv({ ...base, ...xKeys }).xConfigured).toBe(true);
+  });
+
+  it("only posts for real when keys are present AND X_PUBLISH_MODE=live", () => {
+    expect(parseServerEnv({ ...base, ...xKeys }).xEnabled).toBe(false);
+    expect(parseServerEnv({ ...base, ...xKeys, X_PUBLISH_MODE: "live" }).xEnabled).toBe(true);
+    expect(parseServerEnv({ ...base, X_PUBLISH_MODE: "live" }).xEnabled).toBe(false);
+    expect(() => parseServerEnv({ ...base, X_PUBLISH_MODE: "yolo" })).toThrow(/X_PUBLISH_MODE/);
+  });
+
+  it("accepts developer.x.com 'Consumer Key' naming as the API key/secret", () => {
+    const env = parseServerEnv({ ...base, X_CONSUMER_KEY: "ck", X_CONSUMER_KEY_SECRET: "cs" });
+    expect(env.X_API_KEY).toBe("ck");
+    expect(env.X_API_SECRET).toBe("cs");
+    // canonical names win when both are set
+    expect(parseServerEnv({ ...base, X_API_KEY: "api", X_CONSUMER_KEY: "ck" }).X_API_KEY).toBe("api");
   });
 
   it("treats blank X keys as missing", () => {

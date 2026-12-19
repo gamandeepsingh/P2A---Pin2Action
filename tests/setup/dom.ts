@@ -24,3 +24,8 @@ class RO {
   disconnect() {}
 }
 globalThis.ResizeObserver ??= RO as unknown as typeof ResizeObserver;
+
+// Vitest 5's jsdom URL.createObjectURL can't read jsdom Blobs; previews don't need real bytes in tests.
+let blobSeq = 0;
+URL.createObjectURL = () => `blob:test-${++blobSeq}`;
+URL.revokeObjectURL = () => {};

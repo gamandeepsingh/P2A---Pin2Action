@@ -83,15 +83,18 @@ tests/
 
 **Tests (real in-memory Mongo):** ward lookups for 8 landmarks across all 5 corporations; Mysuru, the airport and Electronic City return none; boundary snapping; seed is idempotent and keeps admin edits; authority seed sanity (every corporation has a Tier 1 handle, legacy BBMP handles never active).
 
-## Phase 3: Location input and normalization (FR-1)
+## Phase 3: Location input and normalization (FR-1) ✅
 
-- [ ] `parseMapLink()`: regex for `@lat,lng`, `!3d..!4d..`, `?q=lat,lng`, `ll=`, `query=`
-- [ ] `/api/location/resolve`: follows redirects for `maps.app.goo.gl` / `goo.gl/maps` with a **strict hostname allowlist on every hop**, a max of 5 hops, a timeout, no private IPs (SSRF), and a HEAD/GET fallback
-- [ ] `/api/location/search`: autocomplete biased and limited to Bengaluru (provider per Question 3), debounced, cached
-- [ ] Reverse geocode to `formatted_address`
-- [ ] UI: three tabs (Use my location · Paste map link · Search), MapLibre map with a **draggable pin**, out-of-bounds message: _"Pin2Action is currently live only for Bengaluru"_
+- [x] `parseMapLink()`: `!3d!4d` place pins, `@lat,lng`, `?q=` / `query=` / `ll=` / `destination=`, `/search/`, DMS, consent-page unwrap, and a place-name fallback (geocoded)
+- [x] `resolveMapLink()`: expands `maps.app.goo.gl` / `goo.gl/maps` with manual redirects, an https-only Google hostname allowlist on every hop, 5 hops max, 5 s per hop, bodies never read (SSRF)
+- [x] Google geocoder (server-side key): legacy Places Autocomplete and Details (session tokens), Geocoding (reverse and text), all limited to Bengaluru; reverse results cached on an ~11 m grid
+- [x] Reporter fingerprint (salted hash of IP plus device cookie) and a MongoDB fixed-window rate limiter keyed on IP hash
+- [x] `/api/location/{reverse,resolve,search,place}`: point → ward, corporation and address, or *"Pin2Action is currently live only for Bengaluru"*
+- [x] UI: GPS / Map link / Search tabs, MapLibre map (OpenFreeMap positron/dark) with a draggable pin and tap-to-move, ward and corporation card
 
-**Tests:** a table of 20+ real-world link formats, SSRF cases (evil host, redirect to `169.254.169.254`, `localhost`, non-https), out-of-bounds coordinates, a component test of the tabs, and a Playwright test with mocked geolocation.
+**Tests:** 30 link formats, SSRF cases (metadata IP, localhost, http downgrade, look-alike hosts, redirect loops), geocoder through MSW, rate limiter (limits, windows, concurrency), location routes against in-memory Mongo, picker component tests, and Playwright against the live backend (desktop and mobile, with no console or map-worker errors).
+
+> Note: Places API (New) is not enabled on the Google key, so the legacy Places endpoints are used. Enabling the new API later only needs a change to `services/geocoder/google.ts`.
 
 ## Phase 4: Media upload via Cloudinary (FR-2)
 

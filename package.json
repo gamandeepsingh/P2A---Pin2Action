@@ -18,10 +18,11 @@
     "test:coverage": "vitest run --coverage --project unit --project components --project integration",
     "test:live": "node --env-file=.env ./node_modules/vitest/vitest.mjs run --project live",
     "test:e2e": "playwright test",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e",
+    "verify": "pnpm lint && pnpm typecheck && pnpm format:check && pnpm test && pnpm build && pnpm check:bundle && pnpm test:e2e",
     "db:seed": "tsx --env-file=.env scripts/seed.ts",
     "geo:check": "tsx --env-file=.env scripts/check-ward.ts",
-    "postinstall": "node scripts/copy-maplibre-worker.mjs"
+    "postinstall": "node scripts/copy-maplibre-worker.mjs",
+    "check:bundle": "node scripts/check-bundle-secrets.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
@@ -44,6 +45,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@testing-library/dom": "^10.4.2",

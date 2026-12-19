@@ -3,7 +3,8 @@ import path from "node:path";
 import { MongoBulkWriteError, type Db } from "mongodb";
 import { collections } from "../collections";
 import { ensureIndexes } from "../indexes";
-import type { AuthorityDoc, Corporation, CorporationDoc, PolygonGeometry, SettingsDoc, WardDoc } from "../types";
+import { DEFAULT_SETTINGS } from "../settings";
+import type { AuthorityDoc, Corporation, CorporationDoc, PolygonGeometry, WardDoc } from "../types";
 import { CORPORATIONS } from "../types";
 import authoritiesSeed from "./authorities.json";
 
@@ -117,16 +118,6 @@ export async function seedAuthorities(db: Db, seed: AuthoritySeed[] = authoritie
   );
   return { inserted: res.upsertedCount, total: seed.length };
 }
-
-export const DEFAULT_SETTINGS: Omit<SettingsDoc, "updated_at"> = {
-  _id: "global",
-  daily_post_cap: 5,
-  min_confidence: 0.7,
-  quiet_hours_ist: { start: 23, end: 7 },
-  jitter_minutes: { min: 3, max: 25 },
-  escalation_thresholds: [5, 10],
-  fixed_votes_to_resolve: 3,
-};
 
 export async function seedSettings(db: Db) {
   const { settings } = collections(db);

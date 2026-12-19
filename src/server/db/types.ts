@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { GeoPoint } from "@/lib/geo/bengaluru";
-import type { IssueType } from "@/lib/issue-types";
+import type { DedupRule, IssueType } from "@/lib/issue-types";
 
 export const CORPORATIONS = ["Central", "East", "West", "North", "South"] as const;
 export type Corporation = (typeof CORPORATIONS)[number];
@@ -143,6 +143,8 @@ export interface SettingsDoc {
   jitter_minutes: { min: number; max: number };
   escalation_thresholds: number[];
   fixed_votes_to_resolve: number;
+  /** Admin overrides of the per-category dedup radius/window (FR-4 "configurable"). */
+  dedup_rules?: Partial<Record<IssueType, DedupRule>>;
   updated_at: Date;
 }
 

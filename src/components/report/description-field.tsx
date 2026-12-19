@@ -21,7 +21,9 @@ export function DescriptionField({ value, onChange }: { value: string; onChange:
         aria-describedby="description-help"
       />
       <div id="description-help" className="text-muted-foreground flex justify-between text-xs">
-        <span>English, ಕನ್ನಡ, हिंदी, Hinglish or Kanglish — all fine. Please don&rsquo;t include names or phone numbers.</span>
+        <span>
+          English, ಕನ್ನಡ, हिंदी, Hinglish or Kanglish — all fine. Please don&rsquo;t include names or phone numbers.
+        </span>
         <span className={cn("tabular-nums", (over || (len > 0 && len < DESCRIPTION_LIMITS.min)) && "text-destructive")}>
           {value.length}/{DESCRIPTION_LIMITS.max}
         </span>

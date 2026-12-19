@@ -1,0 +1,198 @@
+Product Requirements Document (PRD): Pin2Action (v1.0 — Bengaluru Launch)
+
+Product Name: Pin2Action
+
+Tagline: Pin it. Tag them. Get it fixed.
+
+Version: 2.0 (Automated Bengaluru MVP)
+
+Launch Scope: Bengaluru, Karnataka
+
+Date: December 19, 2026
+
+1. Executive Summary & Core Changes from v1
+
+Pin2Action lets Bengaluru residents report local civic issues (potholes, garbage blackspots, open drains, broken streetlights, water leaks, power cuts, traffic hazards) in under 30 seconds by providing a location, uploading photo/video evidence, and describing the problem. The platform is 100% automated with no human-in-the-loop review: Claude validates media and text, blocks spam/off-topic reports, deduplicates nearby complaints in MongoDB, and writes natural, human-sounding posts published via the official X account—tagging the right local authority plus a higher-tier escalation handle.
+
+Key v2 Decisions
+Bengaluru-First: Deep routing across Bengaluru's 5 Greater Bengaluru Authority (GBA) city corporations (Central, East, West, North, South), wards, and core civic utilities (BESCOM, BWSSB, Bengaluru Traffic Police, BMRCL/BMTC where applicable).
+Zero Manual Moderation: No human approval queue before posting; Claude enforces automated quality, safety, and spam gates.
+Hidden Admin Route: No admin/login button displayed in the public UI. You access the admin dashboard manually via a dedicated route (e.g., /ops-panel), guarded server-side by Clerk/Privy auth + env allowlist.
+Updated Stack: Next.js (shadcn/ui + Tailwind) + MongoDB + Cloudinary + Clerk (or Privy) + Claude API (ANTHROPIC_API_KEY).
+2. User Roles & Access Model
+Citizen (Public User): No forced login to submit a report (optional sign-in via Clerk/Privy only if they want a personal "My Reports" history or status notifications). Can submit complaints, confirm existing duplicate reports, and browse the public map.
+Admin (You): Accesses the dashboard solely by navigating directly to a non-linked route (e.g., /ops-console or a custom slug from ADMIN_ROUTE_SLUG in .env).
+Security note: The hidden route must still enforce server-side authentication via Clerk (recommended) or Privy, checking the signed-in user's ID/email against ADMIN_USER_IDS / ADMIN_EMAILS in .env. Returning a 404 (instead of a 401/login screen) for unauthorized visitors keeps the route invisible.
+3. Functional Requirements
+FR-1: Location Input & Normalization
+
+Accept all three input styles and normalize to a GeoJSON Point ({ type: "Point", coordinates: [lng, lat] }):
+
+Current GPS: Browser navigator.geolocation with a draggable pin to adjust accuracy.
+Dropped Map Link: Accept maps.app.goo.gl, goo.gl/maps, and [google.com/maps](https://google.com/maps) links. Server resolves redirects with a strict hostname allowlist (SSRF protection) and extracts coordinates via regex (@lat,lng, !3d<lat>!4d<lng>, ?q=lat,lng).
+Map Search: Autocomplete search scoped to Bengaluru (Mappls/MapmyIndia or OpenStreetMap Nominatim/Photon).
+Out-of-Bounds Check: Automatically reject coordinates outside the Greater Bengaluru bounding box with a clear message ("Pin2Action is currently live only for Bengaluru").
+FR-2: Issue Submission & Cloudinary Media Handling
+Direct client-to-Cloudinary signed upload (keeps your Next.js server lightweight).
+Accepted formats: Images (JPEG, PNG, WebP, max 10 MB) and short videos (MP4, MOV, max 30s / 50 MB).
+Auto-apply Cloudinary transformations: format optimization (f_auto,q_auto), thumbnail/keyframe extraction for videos (so Claude Vision can inspect a clean frame), and optional pixelation/blurring transformations where needed.
+Free-text description in English, Kannada, Hindi, or Hinglish/Kanglish.
+FR-3: Bengaluru Authority Routing & "Bigger Tag" Escalation
+
+Store Bengaluru ward/corporation polygons in MongoDB with a 2dsphere index. When a report arrives at [lng, lat]:
+
+Run $geoIntersects to determine the exact Ward and GBA City Corporation (Central, East, West, North, South).
+Route by issue_type to a 3-tier authorities collection:
+Tier	Responsibility	Bengaluru Examples
+Tier 1 (Local Action)	Local ward/zone office, sub-division utility, local traffic PS	Specific GBA Corporation / Ward, local BESCOM sub-division, local BTP station
+Tier 2 (City / Agency)	Agency Commissioner / HQ handle	GBA main handle, @BESCOM_Ltd, @BWSSB_, @blrcitytraffic (always tagged)
+Tier 3 (Escalation)	Senior leadership / state department	Commissioner / Urban Development Dept / Karnataka grievance handles (attached immediately if severity >= 4, or on escalation)
+Cap @mentions at 2–4 handles per post to avoid X spam penalties.
+FR-4: Automated Deduplication (MongoDB Geospatial + Claude Tie-Breaker)
+
+Before creating a new ticket or calling X:
+
+Stage 1 — MongoDB $near / $geoWithin Gate: Find open reports (status not in ["resolved", "rejected"]) with the same issue_type category created within the last 14–30 days inside:
+30–50m: Pothole, streetlight, open drain, manhole.
+75–100m: Garbage blackspot, waterlogging, fallen tree.
+300–500m: Power outage, major water pipeline leak.
+Stage 2 — Claude Semantic Check (Only if Stage 1 returns candidates): Send the new report's description + existing nearby candidate summaries to Claude to decide { is_duplicate: boolean, matched_report_id: string | null }.
+If Duplicate:
+Do not publish a new tweet.
+Increment confirmation_count on the existing report and attach the new media to its gallery.
+Show the citizen: "Already reported nearby — your report has been added to boost priority."
+Trigger one automated follow-up reply on the original X thread tagging Tier 3 once confirmation_count hits 5 or 10.
+FR-5: Natural, Human-Like X Publishing Pipeline
+Queue approved reports with randomized jitter (no instant burst posting).
+Upload media via official X API v2 chunked upload (initialize → append → finalize), then call POST /2/tweets.
+Cost Guardrail: Omit URLs from main complaint tweets ($0.015/post vs. $0.20/post with a URL).
+Account Compliance: Enable X's "Automated" account label; ramp slowly (1–3 posts/day in Week 1, scaling up gradually).
+FR-6: Public Map & Hidden Admin Console
+Public Map: Interactive Bengaluru map displaying open/escalated/resolved pins, confirmation counts, and a simple ward leaderboard.
+Hidden Admin Route (/ops-console):
+Displays auto-rejected reports (so you can audit false positives), duplicate merges, X API publish status/retry button, and an inline editor for Bengaluru authority X handles.
+Completely absent from public navigation, footers, sitemaps, and robots.txt.
+4. AI Model Pipeline (Claude API via ANTHROPIC_API_KEY)
+
+All AI logic runs server-side using the official @anthropic-ai/sdk with structured JSON outputs. No human sits in the critical path.
+
+Submission (Cloudinary URL + Text + Location)
+  └─▶ Step 1: Claude Multimodal Gatekeeper (Spam, Abuse, Civic Validity, Classification)
+        ├─▶ Invalid / Spam ──▶ Auto-Reject (saved with reason code for audit)
+        └─▶ Valid ──▶ Step 2: MongoDB $near Candidate Lookup
+                        ├─▶ Candidates Found ──▶ Step 3: Claude Dedup Tie-Breaker
+                        │     ├─▶ Duplicate ──▶ Merge + Boost Count (+ Escalate at 5/10)
+                        │     └─▶ Distinct ──▶ Step 4
+                        └─▶ No Candidates ──▶ Step 4: Claude Natural Tweet Writer
+                                                └─▶ Rate-Limited X API v2 Publisher
+Step 1 — Automated Spam & Validity Gatekeeper (Claude Vision)
+
+Pass the user's description + Cloudinary optimized image URL (or extracted video keyframe) to a fast, cost-effective Claude model (e.g., claude-sonnet-4-5 or claude-haiku-4-5 — configurable via CLAUDE_MODEL in .env).
+
+Strict JSON Output:
+
+{
+Copy path
+is_valid_civic_issue: true
+Copy path
+is_spam_or_nsfw: false
+Copy path
+is_defamatory_or_personal_attack: false
+Copy path
+reject_reason: null
+Copy path
+detected_language: "en"
+Copy path
+issue_type: "pothole"
+Copy path
+severity_score: 4
+Copy path
+summary_en: "Large water-filled pothole covering the left lane near the bus stop on 100 Feet Road."
+Copy path
+privacy_warning: false
+Copy path
+confidence: 0.91
+Copy path
+Auto-Reject Rules: Reject immediately if is_valid_civic_issue == false, is_spam_or_nsfw == true, is_defamatory_or_personal_attack == true, or confidence < 0.70.
+Fallback Messaging: Show the user the friendly reason (e.g., "Couldn't clearly identify a civic issue in the photo — try taking a clearer shot showing the problem").
+Step 2 — Semantic Duplicate Tie-Breaker (Claude Text)
+
+Only invoked when MongoDB finds open reports within the radius/time window:
+
+Compares new.summary_en against up to 5 nearby candidate.summary_en records.
+Returns { is_duplicate: boolean, matched_report_id: string | null, reason: string }.
+Prevents wasting tokens on every submission and handles Kannada/Hindi/English paraphrasing accurately without needing a separate vector database.
+Step 3 — Natural, Human-Sounding Tweet Writer (Claude)
+
+To avoid looking like a spam bot and bypass X's duplicate-content filters:
+
+System Prompt Rules:
+Write like a polite, observant Bengaluru resident reporting a genuine everyday problem—varied sentence openings, natural phrasing, zero corporate/bot templates.
+Never use repetitive prefixes like "ALERT:", "COMPLAINT #", "Report ID:", or identical boilerplate across posts.
+Never include emojis excessively (0–1 max) or hashtags (#) spam (0–1 max, e.g., optional locality tag).
+Never invent details not visible in the image or stated by the user.
+Never include URLs (keeps X API cost at $0.015/post).
+Strip any personal names/phone numbers from the user's text.
+Leave @handles to be appended deterministically by the backend from MongoDB (never generated by Claude).
+Example Natural Outputs:
+Template (Bad): POTHOLE ALERT! Location: Indiranagar. Severity: 4. @GBA @blrcitytraffic Please fix.
+Claude Natural (Good): There's a pretty deep water-filled pothole right next to the bus stop near 100 Feet Road, Indiranagar. Bikes are swerving into the middle lane to avoid it—could someone get this patched soon? @... @...
+5. Tech Stack
+Layer	Technology	Notes
+Framework	Next.js (App Router, TypeScript)	Single full-stack codebase for UI, API routes, and hidden admin console.
+UI Components	shadcn/ui + Tailwind CSS	Clean, accessible mobile-first forms, dialogs, badges, and admin tables.
+Database	MongoDB (Atlas recommended)	Uses 2dsphere geospatial indexes for Bengaluru ward lookup ($geoIntersects) and dedup ($near).
+Media Storage	Cloudinary	Direct signed uploads, image/video compression, video keyframe extraction for Claude Vision.
+Authentication	Clerk (recommended) or Privy	Recommended: Clerk for dead-simple Next.js middleware & role/email gating on the hidden admin route. (Swap to Privy only if you want Web3/wallet login support.)
+AI Engine	Claude API (@anthropic-ai/sdk)	Driven by ANTHROPIC_API_KEY + configurable CLAUDE_MODEL in .env.
+Maps	MapLibre GL JS + Mappls / Nominatim	Free vector map display with accurate Bengaluru locality search.
+Queue / Cron	Upstash QStash (or Redis + BullMQ)	Serverless-friendly delayed publishing queue that works cleanly on Vercel without a 24/7 worker.
+Publishing	Official X API v2	Pay-per-use credits with chunked media upload.
+Required Environment Variables (.env.local)
+# AI
+ANTHROPIC_API_KEY=
+CLAUDE_MODEL=claude-sonnet-4-5
+
+# Database
+MONGODB_URI=
+
+# Media
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+
+# Auth (Clerk recommended; replace with Privy keys if chosen)
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
+CLERK_SECRET_KEY=
+
+# Hidden Admin Route
+ADMIN_ROUTE_SLUG=ops-console
+ADMIN_ALLOWED_EMAILS=you@example.com
+
+# X API v2
+X_API_KEY=
+X_API_SECRET=
+X_ACCESS_TOKEN=
+X_ACCESS_TOKEN_SECRET=
+6. MongoDB Collections Schema
+bengaluru_wards: ward_id, ward_name, corporation (Central | East | West | North | South), geometry (GeoJSON Polygon/MultiPolygon, 2dsphere index).
+authorities: scope_type (ward | corporation | city | state), scope_id, department, tier (1 | 2 | 3), x_handle, is_active.
+reports:
+status (queued | published | escalated | resolved | rejected)
+reject_reason (nullable string, populated by Claude)
+issue_type, severity_score, confidence
+location (GeoJSON Point, 2dsphere index), formatted_address, ward_id, corporation
+raw_description, summary_en, detected_language
+media: [{ url, public_id, type, keyframe_url }]
+confirmation_count, x_tweet_id, x_post_text, tagged_handles, created_at
+confirmations: report_id, reporter_fingerprint (hashed IP/session to block spam upvoting), note, media_url, created_at.
+7. Security & Cost Guardrails
+Hidden Admin Protection: Even though /ops-console isn't linked anywhere, enforce server-side session verification + ADMIN_ALLOWED_EMAILS check inside every admin page and API route. Return notFound() (404) if unauthenticated or unauthorized. Add the route to robots.txt Disallow? (Optional — better to keep the slug non-guessable and unindexed via <meta name="robots" content="noindex"> without advertising the path in robots.txt.)
+Anti-Spam Rate Limits: Rate-limit public submissions per IP/device fingerprint (e.g., max 5 submissions/hour) so bots can't drain your ANTHROPIC_API_KEY or Cloudinary quota.
+Cloudinary Cost Control: Enforce client-side file size/duration limits before generating a signed upload signature, and auto-purge rejected media after 7 days.
+X API Budget Control: Hard cap daily auto-tweets in your queue config (e.g., start at 5/day, scale up slowly) and omit URLs from main tweets.
+8. Launch Roadmap (Bengaluru MVP)
+Week 1 — Core App & Data: Scaffold Next.js + shadcn/ui + Tailwind, connect MongoDB Atlas (2dsphere), seed Bengaluru GBA wards + Tier 1/2/3 authority handles, integrate Cloudinary signed uploads + location resolver (GPS / map link / search).
+Week 2 — Automated Claude Pipeline: Wire ANTHROPIC_API_KEY for Step 1 (spam/validity vision gate), Step 2 (MongoDB dedup + Claude tie-breaker), and Step 3 (natural tweet generator).
+Week 3 — X Publishing & Hidden Admin: Connect X API v2 chunked media upload + delayed queue (QStash/BullMQ), build Clerk-protected hidden /ops-console route with auto-reject audit logs and authority editor.
+Week 4 — Soft Launch in Bengaluru: Test with 20–30 real local spots across East/Central/South Bengaluru, verify routing accuracy, tweak Claude's tone prompt based on real outputs, and open to the public.

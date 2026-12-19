@@ -86,6 +86,7 @@ export interface ReportDoc {
   x_dry_run?: boolean;
   tagged_handles: string[];
   escalation_levels_sent: number[];
+  escalation_replies?: { level: number; text: string; x_tweet_id: string; dry_run: boolean; at: Date }[];
   merged_into?: ObjectId | null;
   user_id: string | null; // Clerk user id when signed in
   reporter_fingerprint: string;

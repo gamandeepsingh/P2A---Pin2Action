@@ -2,3 +2,4 @@ allowBuilds:
   mongodb-memory-server: true
   sharp: false
   unrs-resolver: false
+  esbuild: true

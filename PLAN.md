@@ -60,7 +60,7 @@ tests/
 
 ---
 
-## Phase 1: Scaffold and foundations
+## Phase 1: Scaffold and foundations ✅
 
 - [x] `git init`, `.gitignore` (covers `.env*`), `.env.example` with every key and no values
 - [x] Next.js 16 + TypeScript strict + pnpm + ESLint/Prettier
@@ -72,15 +72,16 @@ tests/
 
 **Tests:** env schema (missing or invalid keys), a smoke render of the shell, a Playwright check that the home page loads.
 
-## Phase 2: Database layer and Bengaluru data
+## Phase 2: Database layer and Bengaluru data ✅
 
-- [ ] Mongo client singleton (safe under hot reload), typed collections: `bengaluru_wards`, `authorities`, `reports`, `confirmations`, `jobs`, `rate_limits`, `settings`
-- [ ] Index script: 2dsphere on `wards.geometry` and `reports.location`; compound `{issue_type, status, created_at}`; TTL on `rate_limits`
-- [ ] **Seed wards**: GBA 5 corporations and ward polygons as GeoJSON (source: Question 2)
-- [ ] **Seed authorities**: Tier 1/2/3 handles per corporation and department (BESCOM, BWSSB, BTP, GBA, UDD…). Marked `verified:false` until you confirm them in the admin console
-- [ ] Bengaluru bounding box and point-in-GBA check
+- [x] Mongo client singleton (safe under hot reload), typed collections: `bengaluru_wards`, `bengaluru_corporations`, `authorities`, `reports`, `confirmations`, `jobs`, `rate_limits`, `settings`, `audit_log`
+- [x] Indexes: 2dsphere on wards, corporations and `reports.location`; dedup compound index; unique vote per reporter; unique job dedupe key; TTL on `rate_limits`
+- [x] **Seed wards**: 369 wards of the 2025 GBA delimitation from OpenStreetMap (`data/geo/`), with 25 self-crossing rings repaired for MongoDB
+- [x] **Seed authorities**: 37 researched handles (20 active). Doubtful ones are `verified:false`; `@BECCUPDATES` (East) is active but flagged for review. Re-seeding never overwrites admin edits
+- [x] Bengaluru bounding box and point-in-GBA check, with a 750 m snap to the nearest ward for points on the boundary
+- [x] Seeded to Atlas (`pnpm db:seed`); `pnpm geo:check <lng> <lat>` for spot checks
 
-**Tests (real in-memory Mongo):** `$geoIntersects` returns the right ward for known points (e.g. Indiranagar, Jayanagar, Whitefield, Hebbal, Kengeri); points outside return none; the bounding-box reject; seed is idempotent.
+**Tests (real in-memory Mongo):** ward lookups for 8 landmarks across all 5 corporations; Mysuru, the airport and Electronic City return none; boundary snapping; seed is idempotent and keeps admin edits; authority seed sanity (every corporation has a Tier 1 handle, legacy BBMP handles never active).
 
 ## Phase 3: Location input and normalization (FR-1)
 
